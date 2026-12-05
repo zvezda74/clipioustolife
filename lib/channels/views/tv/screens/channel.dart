@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:clipious/app/views/tv/screens/tv_home.dart';
 import 'package:clipious/channels/states/channel.dart';
 import 'package:clipious/globals.dart';
+import 'package:clipious/settings/models/db/server.dart';
 import 'package:clipious/subscription_management/view/tv/tv_subscribe_button.dart';
 import 'package:clipious/utils/models/image_object.dart';
 import 'package:clipious/utils/models/paginated_list.dart';
@@ -67,11 +68,28 @@ class TvChannelScreen extends StatelessWidget {
                             top: 0,
                             left: 0,
                             right: 0,
-                            child: CachedNetworkImage(
-                                imageUrl: ImageObject.getBestThumbnail(
+                            child: FutureBuilder<Server>(
+                              future: db.getCurrentlySelectedServer(),
+                              builder: (context, server) {
+                                if (!server.hasData) {
+                                  return const SizedBox.shrink();
+                                }
+
+                                final bannerUrl =
+                                    ImageObject.getBestThumbnail(
                                             channel.channel?.authorBanners)
-                                        ?.url ??
-                                    '')),
+                                        ?.url;
+                                return CachedNetworkImage(
+                                  imageUrl: bannerUrl == null
+                                      ? ''
+                                      : ImageObject.proxyAuthorImageUrl(
+                                          bannerUrl,
+                                          useProxy: service.useProxy(),
+                                          instanceUrl: server.data!.url,
+                                        ),
+                                );
+                              },
+                            )),
                         TweenAnimationBuilder(
                             tween: Tween<double>(
                                 begin: 0,

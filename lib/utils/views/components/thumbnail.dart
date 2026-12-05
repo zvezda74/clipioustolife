@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:clipious/globals.dart';
 import 'package:clipious/settings/models/db/server.dart';
+import 'package:clipious/utils/models/image_object.dart';
 import 'package:clipious/utils/states/thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -44,9 +45,14 @@ class Thumbnail extends StatelessWidget {
                     } else {
                       final cubit = context.read<ThumbnailCubit>();
 
-                      final url = state.selected!.startsWith('/')
+                      final imageUrl = state.selected!.startsWith('/')
                           ? server.data!.url + state.selected!
                           : state.selected!;
+                      final url = ImageObject.proxyAuthorImageUrl(
+                        imageUrl,
+                        useProxy: service.useProxy(),
+                        instanceUrl: server.data!.url,
+                      );
 
                       return CachedNetworkImage(
                         key: ValueKey(url),

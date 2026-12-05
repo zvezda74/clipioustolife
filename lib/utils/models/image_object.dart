@@ -16,6 +16,43 @@ class ImageObject {
 
   Map<String, dynamic> toJson() => _$ImageObjectToJson(this);
 
+  static String proxyAuthorImageUrl(
+    String imageUrl, {
+    required bool useProxy,
+    String? instanceUrl,
+  }) {
+    if (!useProxy || instanceUrl == null || instanceUrl.isEmpty) {
+      return imageUrl;
+    }
+
+    final imageUri = Uri.tryParse(imageUrl);
+    final instanceUri = Uri.tryParse(instanceUrl);
+    const supportedHosts = {
+      'yt3.googleusercontent.com',
+      'yt3.ggpht.com',
+      'lh3.googleusercontent.com',
+    };
+
+    if (imageUri == null ||
+        !supportedHosts.contains(imageUri.host.toLowerCase()) ||
+        instanceUri == null ||
+        !instanceUri.hasScheme ||
+        instanceUri.host.isEmpty) {
+      return imageUrl;
+    }
+
+    final instancePath = instanceUri.path.replaceFirst(RegExp(r'/+$'), '');
+    return Uri(
+      scheme: instanceUri.scheme,
+      userInfo: instanceUri.userInfo,
+      host: instanceUri.host,
+      port: instanceUri.hasPort ? instanceUri.port : null,
+      path: '$instancePath/ggpht${imageUri.path}',
+      query: imageUri.hasQuery ? imageUri.query : null,
+      fragment: imageUri.hasFragment ? imageUri.fragment : null,
+    ).toString();
+  }
+
   static List<String> getThumbnailUrlsByPreferredOrder(
       List<ImageObject>? images) {
     return _getThumbnailsByPreferredORder(images).map((i) => i.url).toList();
