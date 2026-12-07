@@ -372,6 +372,9 @@ class PlayerControls extends StatelessWidget {
                                         onVerticalDragEnd: (details) {
                                           cubit.stopBrightnessAdjustments();
                                         },
+                                        onVerticalDragCancel: () {
+                                          cubit.stopBrightnessAdjustments();
+                                        },
                                         onTap: playerState.justDoubleTappedSkip
                                             ? cubit.doubleTapRewind
                                             : playerState.displayControls
@@ -405,6 +408,9 @@ class PlayerControls extends StatelessWidget {
                                                   }
                                                 : null,
                                         onVerticalDragEnd: (details) {
+                                          cubit.stopVolumeAdjustments();
+                                        },
+                                        onVerticalDragCancel: () {
                                           cubit.stopVolumeAdjustments();
                                         },
                                         onTap: playerState.justDoubleTappedSkip

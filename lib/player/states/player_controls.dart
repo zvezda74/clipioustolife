@@ -20,6 +20,8 @@ final log = Logger('PlayerControlControllers');
 
 class PlayerControlsCubit extends Cubit<PlayerControlsState> {
   final PlayerCubit player;
+  bool _isAdjustingVolume = false;
+  bool _isAdjustingBrightness = false;
 
   PlayerControlsCubit(super.initialState, this.player) {
     onReady();
@@ -107,7 +109,13 @@ class PlayerControlsCubit extends Cubit<PlayerControlsState> {
   void hideControls() {
     // we don't want the controls to disappear if we're dragging the position slider
     if (!state.draggingPositionSlider && !isClosed) {
-      emit(state.copyWith(displayControls: false));
+      _isAdjustingVolume = false;
+      _isAdjustingBrightness = false;
+      emit(state.copyWith(
+        displayControls: false,
+        showVolumeSlider: false,
+        showBrightnessSlider: false,
+      ));
       log.info("Hiding controls ${state.displayControls}");
     } else {
       hideControlsDebounce();
@@ -195,6 +203,7 @@ class PlayerControlsCubit extends Cubit<PlayerControlsState> {
   }
 
   Future<void> startBrightnessAdjustments(DragStartDetails details) async {
+    _isAdjustingBrightness = true;
     final currentBrightness = await ScreenBrightness().current;
     emit(state.copyWith(
         systemBrightness: currentBrightness,
@@ -213,16 +222,20 @@ class PlayerControlsCubit extends Cubit<PlayerControlsState> {
           min(1, max(0, state.screenControlStartValue + movedBy));
 
       await ScreenBrightness().setScreenBrightness(screenBrightness);
-      emit(state.copyWith(
-          systemBrightness: screenBrightness, showBrightnessSlider: true));
+      if (_isAdjustingBrightness) {
+        emit(state.copyWith(
+            systemBrightness: screenBrightness, showBrightnessSlider: true));
+      }
     }
   }
 
   void stopBrightnessAdjustments() {
+    _isAdjustingBrightness = false;
     emit(state.copyWith(showBrightnessSlider: false, screenControlStart: 0));
   }
 
   Future<void> startVolumeAdjustments(DragStartDetails details) async {
+    _isAdjustingVolume = true;
     await FlutterVolumeController.updateShowSystemUI(false);
     final currentVolume = await FlutterVolumeController.getVolume();
     emit(state.copyWith(
@@ -242,11 +255,14 @@ class PlayerControlsCubit extends Cubit<PlayerControlsState> {
       double volume = min(1, max(0, state.screenControlStartValue + movedBy));
 
       await FlutterVolumeController.setVolume(volume);
-      emit(state.copyWith(systemVolume: volume, showVolumeSlider: true));
+      if (_isAdjustingVolume) {
+        emit(state.copyWith(systemVolume: volume, showVolumeSlider: true));
+      }
     }
   }
 
   void stopVolumeAdjustments() {
+    _isAdjustingVolume = false;
     emit(state.copyWith(showVolumeSlider: false));
   }
 }
