@@ -606,17 +606,28 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     final caption = captions[captionIndex];
     _subtitleToRestore = caption.label;
     final server = await db.getCurrentlySelectedServer();
-    final subtitleUrl = Uri.parse(server.url).resolve(caption.url).toString();
+    final baseUrl = server.url.replaceAll(RegExp(r'/+$'), '');
+    final subtitleUrl =
+        '$baseUrl${caption.url.startsWith('/') ? '' : '/'}${caption.url}';
     log.info('Loading subtitle: ${caption.label} -> $subtitleUrl');
     final response = await service.httpClient.get(Uri.parse(subtitleUrl),
         headers: server.headersForUrl(subtitleUrl));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(
-          'Failed to load subtitles: HTTP ${response.statusCode} for $subtitleUrl');
+    if (response.statusCode != 200) {
+      final responseBody = response.body;
+      final bodyPreview = responseBody.length > 100
+          ? responseBody.substring(0, 100)
+          : responseBody;
+      log.warning(
+          'Failed to load subtitles: HTTP ${response.statusCode}: $bodyPreview');
+      return;
     }
 
     final cleanedVttText = _cleanWebVtt(utf8.decode(response.bodyBytes));
-    log.info('Subtitles loaded, length: ${cleanedVttText.length}');
+    final textPreview = cleanedVttText.length > 60
+        ? cleanedVttText.substring(0, 60)
+        : cleanedVttText;
+    log.info(
+        'Subtitles loaded, length: ${cleanedVttText.length}, preview: $textPreview');
     await videoController?.setupSubtitleSource(BetterPlayerSubtitlesSource(
       type: BetterPlayerSubtitlesSourceType.memory,
       content: cleanedVttText,
