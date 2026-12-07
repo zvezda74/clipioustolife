@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:clipious/videos/models/ided_video.dart';
 import 'package:easy_debounce/easy_throttle.dart';
@@ -578,14 +579,35 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   @override
   selectSubtitle(int index) async {
     final captions = _subtitleVideo?.captions;
-    if (captions == null || index < 0 || index >= captions.length) {
+    final subtitleSources = videoController?.betterPlayerSubtitlesSourceList;
+    if (captions == null ||
+        subtitleSources == null ||
+        index < 0 ||
+        index >= subtitleSources.length) {
       return;
     }
 
-    final caption = captions[index];
+    final sub = subtitleSources[index];
+    final hasNone = subtitleSources.any((source) => source.name == 'None');
+    if (sub.name == 'None' || (index == 0 && hasNone)) {
+      await videoController?.setupSubtitleSource(sub);
+      return;
+    }
+
+    final captionIndexByName =
+        captions.indexWhere((caption) => caption.label == sub.name);
+    final captionIndex = captionIndexByName >= 0
+        ? captionIndexByName
+        : index - (hasNone ? 1 : 0);
+    if (captionIndex < 0 || captionIndex >= captions.length) {
+      return;
+    }
+
+    final caption = captions[captionIndex];
     _subtitleToRestore = caption.label;
     final server = await db.getCurrentlySelectedServer();
     final subtitleUrl = Uri.parse(server.url).resolve(caption.url).toString();
+    log.info('Loading subtitle: ${caption.label} -> $subtitleUrl');
     final response = await service.httpClient.get(Uri.parse(subtitleUrl),
         headers: server.headersForUrl(subtitleUrl));
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -593,7 +615,8 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           'Failed to load subtitles: HTTP ${response.statusCode} for $subtitleUrl');
     }
 
-    final cleanedVttText = _cleanWebVtt(response.body);
+    final cleanedVttText = _cleanWebVtt(utf8.decode(response.bodyBytes));
+    log.info('Subtitles loaded, length: ${cleanedVttText.length}');
     await videoController?.setupSubtitleSource(BetterPlayerSubtitlesSource(
       type: BetterPlayerSubtitlesSourceType.memory,
       content: cleanedVttText,
