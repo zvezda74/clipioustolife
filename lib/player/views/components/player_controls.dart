@@ -372,6 +372,8 @@ class PlayerControls extends StatelessWidget {
                                         onVerticalDragEnd: (details) {
                                           cubit.stopBrightnessAdjustments();
                                         },
+                                        onVerticalDragCancel:
+                                            cubit.stopBrightnessAdjustments,
                                         onTap: playerState.justDoubleTappedSkip
                                             ? cubit.doubleTapRewind
                                             : playerState.displayControls
@@ -407,6 +409,8 @@ class PlayerControls extends StatelessWidget {
                                         onVerticalDragEnd: (details) {
                                           cubit.stopVolumeAdjustments();
                                         },
+                                        onVerticalDragCancel:
+                                            cubit.stopVolumeAdjustments,
                                         onTap: playerState.justDoubleTappedSkip
                                             ? cubit.doubleTapFastForward
                                             : playerState.displayControls
@@ -568,27 +572,31 @@ class PlayerControls extends StatelessWidget {
                                         Expanded(
                                           child: SizedBox(
                                               height: 25,
-                                              child: Slider(
-                                                min: 0,
-                                                value: min(
-                                                    playerState
-                                                        .position.inMilliseconds
-                                                        .toDouble(),
-                                                    playerState
-                                                        .duration.inMilliseconds
-                                                        .toDouble()),
-                                                max: playerState
-                                                    .duration.inMilliseconds
-                                                    .toDouble(),
-                                                secondaryTrackValue: min(
-                                                    playerState
-                                                        .buffer.inMilliseconds
-                                                        .toDouble(),
-                                                    playerState
-                                                        .duration.inMilliseconds
-                                                        .toDouble()),
-                                                onChangeEnd: cubit.onScrubbed,
-                                                onChanged: cubit.onScrubDrag,
+                                              child: Listener(
+                                                onPointerCancel: (_) =>
+                                                    cubit.cancelScrub(),
+                                                child: Slider(
+                                                  min: 0,
+                                                  value: min(
+                                                      playerState.position
+                                                          .inMilliseconds
+                                                          .toDouble(),
+                                                      playerState.duration
+                                                          .inMilliseconds
+                                                          .toDouble()),
+                                                  max: playerState.duration
+                                                      .inMilliseconds
+                                                      .toDouble(),
+                                                  secondaryTrackValue: min(
+                                                      playerState.buffer
+                                                          .inMilliseconds
+                                                          .toDouble(),
+                                                      playerState.duration
+                                                          .inMilliseconds
+                                                          .toDouble()),
+                                                  onChangeEnd: cubit.onScrubbed,
+                                                  onChanged: cubit.onScrubDrag,
+                                                ),
                                               )),
                                         ),
                                         Text(

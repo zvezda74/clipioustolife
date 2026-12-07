@@ -315,13 +315,16 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           headers: !offline ? server.headersForUrl(videoUrl) : {},
           videoFormat: format,
           liveStream: newState.video!.liveNow,
-          subtitles: newState.video!.captions
-              .map((s) => BetterPlayerSubtitlesSource(
-                  type: BetterPlayerSubtitlesSourceType.network,
-                  urls: ['$baseUrl${s.url}'],
-                  name: s.label,
-                  selectedByDefault: s.label == lastSubtitle))
-              .toList(),
+          subtitles: newState.video!.captions.map((s) {
+            final subtitleUrl = Uri.parse(baseUrl).resolve(s.url).toString();
+            return BetterPlayerSubtitlesSource(
+              type: BetterPlayerSubtitlesSourceType.network,
+              urls: [subtitleUrl],
+              headers: server.headersForUrl(subtitleUrl),
+              name: s.label,
+              selectedByDefault: s.label == lastSubtitle,
+            );
+          }).toList(),
           resolutions: resolutions.isNotEmpty ? resolutions : null,
         );
       }
@@ -539,7 +542,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   selectSubtitle(int index) {
     var sub = videoController?.betterPlayerSubtitlesSourceList[index];
     if (sub != null) {
-      videoController?.setupSubtitleSource(sub, sourceInitialize: true);
+      videoController?.setupSubtitleSource(sub);
     }
   }
 
