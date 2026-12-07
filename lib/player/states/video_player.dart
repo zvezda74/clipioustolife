@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clipious/videos/models/ided_video.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
@@ -24,10 +26,34 @@ part 'video_player.freezed.dart';
 final log = Logger('VideoPlayer');
 
 final _googleCdnRegex = RegExp(r'https://(.+)googlevideo.com/');
+final _webVttMetadataRegex = RegExp(r'^(Kind:.*|Language:.*|Style:)\s*$');
+
+String _cleanWebVtt(String text) {
+  final lines =
+      text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+  final headerIndex = lines.indexWhere((line) => line.trim() == 'WEBVTT');
+  final firstTimestampIndex = lines.indexWhere((line) => line.contains('-->'));
+  if (headerIndex < 0 || firstTimestampIndex <= headerIndex) {
+    return text;
+  }
+
+  final preamble = lines
+      .sublist(headerIndex + 1, firstTimestampIndex)
+      .where((line) =>
+          line.trim().isNotEmpty && !_webVttMetadataRegex.hasMatch(line.trim()));
+  return [
+    'WEBVTT',
+    '',
+    ...preamble,
+    ...lines.sublist(firstTimestampIndex),
+  ].join('\n');
+}
 
 class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   BetterPlayerController? videoController;
   final SettingsCubit settings;
+  String _subtitleToRestore = '';
+  Video? _subtitleVideo;
 
   VideoPlayerCubit(super.initialState, super.player, this.settings) {
     onInit();
@@ -110,6 +136,13 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
       case BetterPlayerEventType.openFullscreen:
         break;
       case BetterPlayerEventType.initialized:
+        final subtitleIndex = _subtitleVideo?.captions
+            .indexWhere((caption) => caption.label == _subtitleToRestore);
+        if (_subtitleToRestore.isNotEmpty &&
+            subtitleIndex != null &&
+            subtitleIndex >= 0) {
+          unawaited(selectSubtitle(subtitleIndex));
+        }
         player.setEvent(MediaEvent<double>(
             state: MediaState.ready,
             type: MediaEventType.aspectRatioChanged,
@@ -247,6 +280,8 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
 
       // getting data sources
       if (offline) {
+        _subtitleToRestore = '';
+        _subtitleVideo = null;
         String videoPath = await newState.offlineVideo!.effectivePath;
 
         betterPlayerDataSource = BetterPlayerDataSource(
@@ -308,6 +343,8 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         if (settings.state.rememberSubtitles) {
           lastSubtitle = settings.state.lastSubtitles;
         }
+        _subtitleToRestore = lastSubtitle;
+        _subtitleVideo = newState.video;
 
         betterPlayerDataSource = BetterPlayerDataSource(
           BetterPlayerDataSourceType.network,
@@ -322,7 +359,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
               urls: [subtitleUrl],
               headers: server.headersForUrl(subtitleUrl),
               name: s.label,
-              selectedByDefault: s.label == lastSubtitle,
+              selectedByDefault: false,
             );
           }).toList(),
           resolutions: resolutions.isNotEmpty ? resolutions : null,
@@ -539,11 +576,29 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   }
 
   @override
-  selectSubtitle(int index) {
-    var sub = videoController?.betterPlayerSubtitlesSourceList[index];
-    if (sub != null) {
-      videoController?.setupSubtitleSource(sub);
+  selectSubtitle(int index) async {
+    final captions = _subtitleVideo?.captions;
+    if (captions == null || index < 0 || index >= captions.length) {
+      return;
     }
+
+    final caption = captions[index];
+    _subtitleToRestore = caption.label;
+    final server = await db.getCurrentlySelectedServer();
+    final subtitleUrl = Uri.parse(server.url).resolve(caption.url).toString();
+    final response = await service.httpClient.get(Uri.parse(subtitleUrl),
+        headers: server.headersForUrl(subtitleUrl));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+          'Failed to load subtitles: HTTP ${response.statusCode} for $subtitleUrl');
+    }
+
+    final cleanedVttText = _cleanWebVtt(response.body);
+    await videoController?.setupSubtitleSource(BetterPlayerSubtitlesSource(
+      type: BetterPlayerSubtitlesSourceType.memory,
+      content: cleanedVttText,
+      name: caption.label,
+    ));
   }
 
   @override
